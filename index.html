@@ -1,0 +1,443 @@
+// setup.js — run once with:  node setup.js
+// Creates the whole project in the current folder, installs Tailwind and builds the CSS.
+const fs = require('fs');
+const path = require('path');
+const { execSync } = require('child_process');
+
+const files = {
+  'package.json': `{
+  "name": "seo-agent",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tailwindcss -i ./src/input.css -o ./dist/output.css --minify",
+    "watch": "tailwindcss -i ./src/input.css -o ./dist/output.css --watch"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.17"
+  }
+}
+`,
+  'tailwind.config.js': `/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: ['./index.html'],
+  theme: {
+    extend: {
+      fontFamily: { sans: ['"Public Sans"', 'system-ui', 'sans-serif'] },
+      colors: {
+        ink: '#14213D',
+        paper: '#EEF1F5',
+        brand: '#1F4FD8',
+        brandDark: '#173DAA',
+        ok: '#0F7B5F'
+      }
+    }
+  },
+  plugins: []
+};
+`,
+  'src/input.css': `@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body { background: #EEF1F5; color: #14213D; }
+
+.field { width: 100%; border: 1px solid #C9D1DD; border-radius: 6px; padding: .65rem .8rem; background: #fff; font-size: .95rem; }
+.field:focus { outline: 2px solid #1F4FD8; outline-offset: 1px; border-color: #1F4FD8; }
+.btn:focus-visible, a:focus-visible, button:focus-visible { outline: 2px solid #1F4FD8; outline-offset: 2px; }
+
+.spin { width: 16px; height: 16px; border: 2px solid #C9D1DD; border-top-color: #1F4FD8; border-radius: 50%; animation: s .8s linear infinite; }
+@keyframes s { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+
+.hidden { display: none !important; }
+`,
+  'index.html': `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEO Agent for Etsy & Shopify</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="dist/output.css">
+</head>
+<body class="font-sans antialiased min-h-screen">
+
+<header class="border-b border-slate-300 bg-white">
+  <div class="max-w-3xl mx-auto px-5 py-4 flex items-center justify-between">
+    <div class="font-extrabold tracking-tight text-lg">SEO Agent <span class="font-medium text-slate-500">for Etsy &amp; Shopify</span></div>
+    <button id="logoutBtn" class="hidden text-sm text-slate-600 hover:text-ink underline">Sign out</button>
+  </div>
+</header>
+
+<main class="max-w-3xl mx-auto px-5 py-10">
+
+  <!-- PAYWALL -->
+  <section id="paywall" class="max-w-xl mx-auto">
+    <div class="bg-white border border-slate-300 rounded-lg p-7 shadow-sm">
+      <h1 class="text-2xl font-extrabold tracking-tight">Write listings that rank and sell</h1>
+      <p class="mt-2 text-slate-600 leading-relaxed">Give the agent a product and an audience. It researches buyer keywords, writes your title and description, and returns 13 tags, ready to paste into Etsy or Shopify.</p>
+
+      <ul class="mt-5 space-y-2 text-sm text-slate-700">
+        <li class="flex gap-2"><span class="text-ok font-bold">✓</span> One payment of $29. No subscription.</li>
+        <li class="flex gap-2"><span class="text-ok font-bold">✓</span> Runs in your browser with your own AI key.</li>
+        <li class="flex gap-2"><span class="text-ok font-bold">✓</span> Your keys stay on this device and go only to Gumroad and your AI provider.</li>
+      </ul>
+
+      <a href="https://btoinboxer.gumroad.com/l/ydcorv" target="_blank" rel="noopener"
+         class="btn mt-6 block text-center bg-brand hover:bg-brandDark text-white font-semibold rounded-md py-3 transition-colors">Buy Lifetime License Key ($29)</a>
+
+      <hr class="my-7 border-slate-200">
+
+      <div class="space-y-4">
+        <div>
+          <label for="licenseKey" class="block text-sm font-semibold mb-1">Gumroad license key</label>
+          <input id="licenseKey" class="field" type="text" autocomplete="off" spellcheck="false" placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX">
+        </div>
+
+        <div>
+          <span class="block text-sm font-semibold mb-1">AI provider</span>
+          <div class="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-md" role="group" aria-label="AI provider">
+            <button type="button" id="provOpenAI" class="btn py-2 text-sm font-semibold rounded">OpenAI</button>
+            <button type="button" id="provOpenRouter" class="btn py-2 text-sm font-semibold rounded">OpenRouter</button>
+          </div>
+        </div>
+
+        <div>
+          <label for="apiKey" class="block text-sm font-semibold mb-1">API key</label>
+          <input id="apiKey" class="field" type="password" autocomplete="off" spellcheck="false" placeholder="sk-...">
+          <p class="mt-1.5 text-xs text-slate-500">
+            <a id="keyLink" href="https://platform.openai.com/api-keys" target="_blank" rel="noopener" class="text-brand underline">Get an OpenAI key</a>
+            <span id="modelNote" class="ml-1">· uses gpt-4o-mini</span>
+          </p>
+        </div>
+
+        <div id="unlockError" role="alert" class="hidden text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2"></div>
+
+        <button id="unlockBtn" class="btn w-full bg-ink hover:bg-black text-white font-semibold rounded-md py-3 transition-colors disabled:opacity-60">Unlock Agent</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- WORKSPACE -->
+  <section id="workspace" class="hidden">
+    <div class="bg-white border border-slate-300 rounded-lg p-7 shadow-sm">
+      <h1 class="text-2xl font-extrabold tracking-tight">New listing</h1>
+      <p class="mt-1 text-slate-600">Fill in what you know. Rough notes are fine.</p>
+      <div class="mt-6 space-y-4">
+        <div>
+          <label for="pName" class="block text-sm font-semibold mb-1">Product name</label>
+          <input id="pName" class="field" type="text" placeholder="e.g. Hand-poured soy candle, cedar and amber">
+        </div>
+        <div>
+          <label for="pNiche" class="block text-sm font-semibold mb-1">Target niche or audience</label>
+          <input id="pNiche" class="field" type="text" placeholder="e.g. Cozy home decor, gift buyers, housewarming">
+        </div>
+        <div>
+          <label for="pDetails" class="block text-sm font-semibold mb-1">Rough product details</label>
+          <textarea id="pDetails" rows="5" class="field" placeholder="Materials, size, colors, burn time, what makes it different, shipping notes…"></textarea>
+        </div>
+        <div id="runError" role="alert" class="hidden text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2"></div>
+        <button id="runBtn" class="btn w-full bg-brand hover:bg-brandDark text-white font-semibold rounded-md py-3 transition-colors disabled:opacity-60">Run SEO Agent</button>
+      </div>
+    </div>
+
+    <!-- LOG -->
+    <div id="logCard" class="hidden mt-6 bg-white border border-slate-300 rounded-lg p-6 shadow-sm" aria-live="polite">
+      <h2 class="font-bold mb-3">Agent progress</h2>
+      <ol id="log" class="space-y-3 text-sm"></ol>
+    </div>
+
+    <!-- RESULTS -->
+    <div id="results" class="hidden mt-6 space-y-5">
+      <div class="bg-white border border-slate-300 rounded-lg p-6 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="font-bold">SEO title</h2>
+          <button data-copy="outTitle" class="copyBtn btn text-sm font-semibold border border-slate-300 rounded-md px-3 py-1.5 hover:bg-slate-50">Copy</button>
+        </div>
+        <p id="outTitle" class="text-lg leading-snug"></p>
+        <p id="titleCount" class="mt-2 text-xs text-slate-500"></p>
+      </div>
+      <div class="bg-white border border-slate-300 rounded-lg p-6 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="font-bold">Product description</h2>
+          <button data-copy="outDesc" class="copyBtn btn text-sm font-semibold border border-slate-300 rounded-md px-3 py-1.5 hover:bg-slate-50">Copy</button>
+        </div>
+        <div id="outDesc" class="whitespace-pre-wrap leading-relaxed text-[15px] max-w-[70ch]"></div>
+      </div>
+      <div class="bg-white border border-slate-300 rounded-lg p-6 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="font-bold">13 tags</h2>
+          <button data-copy="outTags" class="copyBtn btn text-sm font-semibold border border-slate-300 rounded-md px-3 py-1.5 hover:bg-slate-50">Copy</button>
+        </div>
+        <p id="outTags" class="leading-relaxed"></p>
+        <p id="tagCount" class="mt-2 text-xs text-slate-500"></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  // Endpoints and settings
+  const GUMROAD_URL = 'https://api.gumroad.com/v2/licenses/verify';
+  const PRODUCT_ID  = 'at-RNO7Zuw0oIAKpQS0gHg==';
+  const PROVIDERS = {
+    openai:     { url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini',
+                  link: 'https://platform.openai.com/api-keys', linkText: 'Get an OpenAI key', placeholder: 'sk-...' },
+    openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', model: 'google/gemini-2.0-flash-001',
+                  link: 'https://openrouter.ai/keys', linkText: 'Get an OpenRouter key', placeholder: 'sk-or-...' }
+  };
+
+  const $ = id => document.getElementById(id);
+  const store = {
+    get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} },
+    del: k => { try { localStorage.removeItem(k); } catch (e) {} }
+  };
+
+  let provider = store.get('seo_provider') === 'openrouter' ? 'openrouter' : 'openai';
+
+  function renderProvider() {
+    const p = PROVIDERS[provider];
+    const on = 'bg-white shadow text-ink', off = 'text-slate-600 hover:text-ink';
+    $('provOpenAI').className = 'btn py-2 text-sm font-semibold rounded ' + (provider === 'openai' ? on : off);
+    $('provOpenRouter').className = 'btn py-2 text-sm font-semibold rounded ' + (provider === 'openrouter' ? on : off);
+    $('provOpenAI').setAttribute('aria-pressed', provider === 'openai');
+    $('provOpenRouter').setAttribute('aria-pressed', provider === 'openrouter');
+    $('keyLink').href = p.link;
+    $('keyLink').textContent = p.linkText;
+    $('modelNote').textContent = '· uses ' + p.model;
+    $('apiKey').placeholder = p.placeholder;
+  }
+
+  function showError(id, msg) { const el = $(id); el.textContent = msg; el.classList.remove('hidden'); }
+  function clearError(id) { $(id).classList.add('hidden'); }
+
+  function showWorkspace() {
+    $('paywall').classList.add('hidden');
+    $('workspace').classList.remove('hidden');
+    $('logoutBtn').classList.remove('hidden');
+  }
+  function showPaywall() {
+    $('workspace').classList.add('hidden');
+    $('logoutBtn').classList.add('hidden');
+    $('paywall').classList.remove('hidden');
+  }
+
+  // Provider toggle
+  $('provOpenAI').onclick = () => { provider = 'openai'; renderProvider(); };
+  $('provOpenRouter').onclick = () => { provider = 'openrouter'; renderProvider(); };
+
+  // Unlock
+  $('unlockBtn').onclick = async () => {
+    clearError('unlockError');
+    const license = $('licenseKey').value.trim();
+    const apiKey = $('apiKey').value.trim();
+    if (!license) return showError('unlockError', 'Enter your Gumroad license key.');
+    if (!apiKey) return showError('unlockError', 'Enter your ' + (provider === 'openai' ? 'OpenAI' : 'OpenRouter') + ' API key.');
+
+    const btn = $('unlockBtn');
+    btn.disabled = true; btn.textContent = 'Checking license…';
+    try {
+      const body = new URLSearchParams({ product_id: PRODUCT_ID, license_key: license, increment_uses_count: 'false' });
+      const res = await fetch(GUMROAD_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString()
+      });
+      let data = {};
+      try { data = await res.json(); } catch (e) {}
+      if (data.success === true) {
+        const pur = data.purchase || {};
+        if (pur.refunded || pur.chargebacked) {
+          showError('unlockError', 'This license was refunded or disputed and can no longer be used.');
+        } else {
+          store.set('seo_license', license);
+          store.set('seo_apikey', apiKey);
+          store.set('seo_provider', provider);
+          showWorkspace();
+        }
+      } else {
+        showError('unlockError', 'That license key was not recognized. Check it for typos, or find it in your Gumroad receipt email.');
+      }
+    } catch (err) {
+      showError('unlockError', 'Could not reach Gumroad. Check your internet connection and try again.');
+    } finally {
+      btn.disabled = false; btn.textContent = 'Unlock Agent';
+    }
+  };
+
+  $('logoutBtn').onclick = () => {
+    ['seo_license', 'seo_apikey', 'seo_provider'].forEach(store.del);
+    $('licenseKey').value = ''; $('apiKey').value = '';
+    $('results').classList.add('hidden'); $('logCard').classList.add('hidden');
+    showPaywall();
+  };
+
+  // LLM call
+  async function callLLM(system, user) {
+    const p = PROVIDERS[provider];
+    const apiKey = store.get('seo_apikey');
+    const headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey };
+    if (provider === 'openrouter') { headers['X-Title'] = 'SEO Agent'; }
+    const res = await fetch(p.url, {
+      method: 'POST', headers,
+      body: JSON.stringify({
+        model: p.model,
+        temperature: 0.7,
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }]
+      })
+    });
+    let data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) {
+      const msg = (data.error && (data.error.message || data.error)) || ('HTTP ' + res.status);
+      if (res.status === 401) throw new Error('Your API key was rejected. Sign out and re-enter it.');
+      if (res.status === 429) throw new Error('Rate limit or quota reached on your AI account: ' + msg);
+      throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
+    }
+    const text = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+    if (!text) throw new Error('The AI returned an empty response. Try again.');
+    return text;
+  }
+
+  function parseJSON(text) {
+    const clean = text.replace(/\`\`\`json|\`\`\`/gi, '').trim();
+    try { return JSON.parse(clean); } catch (e) {}
+    const m = clean.match(/\\{[\\s\\S]*\\}/);
+    if (m) { try { return JSON.parse(m[0]); } catch (e) {} }
+    throw new Error('The AI returned a response in an unexpected format. Try again.');
+  }
+
+  // Progress log
+  const STEPS = [
+    'Researching high-converting buyer keywords',
+    'Writing SEO title & persuasive description',
+    'Generating 13 high-traffic tags'
+  ];
+  function buildLog() {
+    $('log').innerHTML = STEPS.map((s, i) =>
+      \`<li id="step\${i}" class="flex items-center gap-3 text-slate-400">
+         <span class="w-4 h-4 flex items-center justify-center" data-icon></span><span>Step \${i + 1}: \${s}</span>
+       </li>\`).join('');
+  }
+  function setStep(i, state) {
+    const li = $('step' + i), icon = li.querySelector('[data-icon]');
+    if (state === 'run') { li.className = 'flex items-center gap-3 text-ink font-medium'; icon.innerHTML = '<span class="spin"></span>'; }
+    if (state === 'done') { li.className = 'flex items-center gap-3 text-ok'; icon.innerHTML = '<span class="font-bold">✓</span>'; }
+    if (state === 'fail') { li.className = 'flex items-center gap-3 text-red-700'; icon.innerHTML = '<span class="font-bold">✕</span>'; }
+  }
+
+  // Agent
+  $('runBtn').onclick = async () => {
+    clearError('runError');
+    const name = $('pName').value.trim(), niche = $('pNiche').value.trim(), details = $('pDetails').value.trim();
+    if (!name || !niche) return showError('runError', 'Add a product name and a target niche or audience.');
+
+    const btn = $('runBtn');
+    btn.disabled = true; btn.textContent = 'Agent is working…';
+    $('results').classList.add('hidden');
+    $('logCard').classList.remove('hidden');
+    buildLog();
+
+    const brief = \`Product name: \${name}\\nTarget niche/audience: \${niche}\\nProduct details: \${details || '(none provided)'}\`;
+    let current = 0;
+    try {
+      // Step 1: keywords
+      setStep(0, 'run');
+      const kwText = await callLLM(
+        'You are an expert Etsy and Shopify SEO researcher. Respond with JSON only, no commentary.',
+        \`\${brief}\\n\\nIdentify buyer-intent search phrases real shoppers type for this product. Return JSON: {"primary":["5 phrases"],"long_tail":["10 long-tail phrases of 3-5 words"],"occasions":["up to 5 gifting or use-case angles"]}\`
+      );
+      const kw = parseJSON(kwText);
+      setStep(0, 'done');
+
+      // Step 2: title + description
+      current = 1; setStep(1, 'run');
+      const copyText = await callLLM(
+        'You are a conversion copywriter who writes SEO-optimized marketplace listings. Respond with JSON only, no commentary.',
+        \`\${brief}\\n\\nResearched keywords: \${JSON.stringify(kw)}\\n\\nWrite:\\n1. "title": an SEO title of 120-140 characters. Lead with the strongest keyword, read naturally, no ALL CAPS, no emoji.\\n2. "description": a persuasive description of 180-300 words. Open with a hook that names the buyer's need, weave in keywords naturally, use short paragraphs and a short feature list using "- " bullets, and end with a clear reason to buy. Only state facts supported by the product details; never invent materials, sizes or claims.\\nReturn JSON: {"title":"...","description":"..."}\`
+      );
+      const copy = parseJSON(copyText);
+      if (!copy.title || !copy.description) throw new Error('The AI did not return a title and description. Try again.');
+      setStep(1, 'done');
+
+      // Step 3: tags
+      current = 2; setStep(2, 'run');
+      const tagText = await callLLM(
+        'You are an Etsy tag specialist. Respond with JSON only, no commentary.',
+        \`\${brief}\\n\\nKeywords: \${JSON.stringify(kw)}\\nTitle: \${copy.title}\\n\\nGenerate exactly 13 tags. Each tag must be 20 characters or fewer including spaces, lowercase, multi-word where possible, and unique. Mix primary keywords, long-tail phrases and gift/occasion angles. Return JSON: {"tags":["tag1", "..."]}\`
+      );
+      const parsed = parseJSON(tagText);
+      let tags = (Array.isArray(parsed.tags) ? parsed.tags : [])
+        .map(t => String(t).trim().toLowerCase().replace(/[,#]/g, ''))
+        .filter((t, i, a) => t && t.length <= 20 && a.indexOf(t) === i)
+        .slice(0, 13);
+      if (tags.length < 13) {
+        // Backfill from researched long-tail phrases if the model returned too few valid tags
+        const pool = [].concat(kw.primary || [], kw.long_tail || [], kw.occasions || [])
+          .map(t => String(t).trim().toLowerCase().replace(/[,#]/g, ''))
+          .filter(t => t && t.length <= 20);
+        for (const t of pool) { if (tags.length >= 13) break; if (!tags.includes(t)) tags.push(t); }
+      }
+      setStep(2, 'done');
+
+      // Render
+      const title = String(copy.title).trim();
+      $('outTitle').textContent = title;
+      $('titleCount').textContent = title.length + ' characters (Etsy allows up to 140)';
+      $('outDesc').textContent = String(copy.description).trim();
+      $('outTags').textContent = tags.join(', ');
+      $('tagCount').textContent = tags.length + ' tags' + (tags.length < 13 ? ' — fewer than 13 passed the 20-character limit; run again for more' : '');
+      $('results').classList.remove('hidden');
+      $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err) {
+      setStep(current, 'fail');
+      showError('runError', err.message || 'Something went wrong. Try again.');
+    } finally {
+      btn.disabled = false; btn.textContent = 'Run SEO Agent';
+    }
+  };
+
+  // Copy buttons
+  document.querySelectorAll('.copyBtn').forEach(b => {
+    b.onclick = async () => {
+      const text = $(b.dataset.copy).textContent;
+      try { await navigator.clipboard.writeText(text); }
+      catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch (e2) {}
+        document.body.removeChild(ta);
+      }
+      b.textContent = 'Copied'; b.classList.add('text-ok');
+      setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('text-ok'); }, 1600);
+    };
+  });
+
+  // Init: restore session
+  renderProvider();
+  if (store.get('seo_license') && store.get('seo_apikey')) {
+    provider = store.get('seo_provider') === 'openrouter' ? 'openrouter' : 'openai';
+    renderProvider();
+    showWorkspace();
+  }
+})();
+</script>
+</body>
+</html>
+`,
+};
+
+for (const [name, content] of Object.entries(files)) {
+  fs.mkdirSync(path.dirname(name), { recursive: true });
+  fs.writeFileSync(name, content);
+  console.log('Created ' + name);
+}
+
+execSync('npm install', { stdio: 'inherit' });
+execSync('npm run build', { stdio: 'inherit' });
+console.log('\nDone. Open index.html in your browser.');
